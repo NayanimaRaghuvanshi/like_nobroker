@@ -44,7 +44,7 @@ const PROVIDERS: Provider[] = [
     // https://2factor.in/API/V1/{key}/SMS/{phone}/{otp}[/{template}]
     send: (phone, otp) => {
       const tpl = env("TWOFACTOR_TEMPLATE");
-      const url = `https://2factor.in/API/V1/${encodeURIComponent(env("TWOFACTOR_API_KEY")!)}/SMS/+91${phone}/${otp}${tpl ? `/${encodeURIComponent(tpl)}` : ""}`;
+      const url = `https://2factor.in/API/V1/${encodeURIComponent(env("TWOFACTOR_API_KEY")!)}/SMS/91${phone}/${otp}${tpl ? `/${encodeURIComponent(tpl)}` : ""}`;
       return call(url, { method: "GET" }, (s, b) => (s >= 400 || b.Status !== "Success" ? String(b.Details ?? `2Factor returned ${s}`) : null));
     },
   },
