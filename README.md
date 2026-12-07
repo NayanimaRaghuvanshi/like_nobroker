@@ -84,12 +84,30 @@ All pages and API routes go through the repository functions in `lib/db.ts`.
 
 | Service          | Env var(s)                              | Behaviour when unset                         |
 | ---------------- | --------------------------------------- | -------------------------------------------- |
-| SMS OTP (MSG91)  | `MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID` | OTP shown on screen in the login modal and logged |
+| SMS OTP          | one of: `FAST2SMS_API_KEY`, `TWOFACTOR_API_KEY`, `MSG91_*`, `TWILIO_*` (see below) | OTP shown on screen (dev / `FLATFINDER_DEMO=1` only) |
 | Payments         | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`| Demo checkout that upgrades instantly        |
 | WhatsApp (Gupshup)| `GUPSHUP_API_KEY`                      | Messages logged                              |
 | Rate limiting    | `REDIS_URL`                             | In-memory limiter                            |
 | File storage     | S3/R2 (see `lib/storage.ts`)            | In-memory, served from `/api/upload/file/:id`|
 | Maps             | —                                       | Leaflet + OpenStreetMap tiles (no key needed)|
+
+## Sending OTPs by SMS
+
+Unless an SMS provider is configured, the OTP is only shown on screen. To send it to the user's phone:
+
+1. Sign up with one provider and copy its API key:
+   - **Fast2SMS** (fast2sms.com): Dev API → API key. The OTP route may require completing their website verification first.
+   - **2Factor** (2factor.in): API key from the dashboard.
+   - **MSG91** (msg91.com): auth key plus a DLT-approved OTP template containing `##OTP##`.
+   - **Twilio** (twilio.com): account SID, auth token and a sender number.
+2. Create `.env.local` in the project root, for example:
+   ```
+   FAST2SMS_API_KEY=your_key_here
+   ```
+3. Restart the server with `npm run dev` or `npm run build && npm start`.
+
+Once a key is set, the OTP is no longer shown on screen. The server log reports each send (`[otp] sent via ...`) or the provider's error.
+In production with no provider configured, login is refused instead of showing the OTP on screen.
 
 ## Scripts
 
