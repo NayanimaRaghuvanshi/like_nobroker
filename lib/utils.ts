@@ -105,7 +105,7 @@ export function propertyUrl(p: { slug: string; id: string }) {
 
 /** Property ids are the trailing `p<digits>` / uuid segment of `/property/[slug]-[id]`. */
 export function idFromPropertyParam(param: string) {
-  const m = param.match(/-(p\d+|[0-9a-f]{8}-[0-9a-f-]{27})$/i);
+  const m = param.match(/-(p[0-9a-z]+|[0-9a-f]{8}-[0-9a-f-]{27})$/i);
   return m ? m[1] : param;
 }
 

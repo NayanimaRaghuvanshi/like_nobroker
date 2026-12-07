@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
-import { enquiries, properties, users } from "@/lib/db";
+import { enquiries, properties, users, syncDb } from "@/lib/db";
 import { LoginGate } from "@/components/auth/LoginGate";
 import { OwnerDashboard } from "@/components/dashboard/OwnerDashboard";
 
@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: "Owner Dashboard", robots: { index: f
 const TABS = ["listings", "enquiries", "analytics", "billing"] as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  await syncDb();
   const user = await getCurrentUser();
   if (!user) return <LoginGate title="Owner Dashboard" message="Login with your phone number to manage your listings and enquiries." />;
   const { tab } = await searchParams;

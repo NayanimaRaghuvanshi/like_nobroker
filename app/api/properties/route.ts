@@ -1,15 +1,15 @@
-import { apiError, json, parseBody, requireUser } from "@/lib/api";
+import { apiError, json, parseBody, requireUser, withDb } from "@/lib/api";
 import { OWNER_PLANS } from "@/lib/constants";
 import { properties } from "@/lib/db";
 import { parseSearchParams } from "@/lib/search";
 import { createPropertySchema } from "@/lib/validations";
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const params = parseSearchParams(new URL(req.url).searchParams);
   return json(properties.search(params));
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const body = await parseBody(req, createPropertySchema);
@@ -37,3 +37,6 @@ export async function POST(req: Request) {
   });
   return json({ property: p }, 201);
 }
+
+export const GET = withDb(handleGET);
+export const POST = withDb(handlePOST);

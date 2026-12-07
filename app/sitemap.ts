@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { localities, properties } from "@/lib/db";
+import { localities, properties, syncDb } from "@/lib/db";
 import { CITIES } from "@/lib/data/geo";
 import { POSTS } from "@/lib/data/blog";
 import { SITE_URL } from "@/lib/constants";
@@ -7,7 +7,8 @@ import { propertyUrl } from "@/lib/utils";
 
 export const revalidate = 86400; // regenerated daily
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await syncDb();
   const now = new Date();
   const u = (path: string, priority = 0.6, changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"] = "daily") => ({ url: `${SITE_URL}${path}`, lastModified: now, changeFrequency, priority });
   return [

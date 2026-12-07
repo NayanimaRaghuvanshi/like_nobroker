@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { apiError, json, parseBody, requireAdmin } from "@/lib/api";
+import { apiError, json, parseBody, requireAdmin, withDb } from "@/lib/api";
 import { properties } from "@/lib/db";
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin();
   if ("error" in auth) return auth.error;
   const body = await parseBody(req, z.object({ reason: z.string().min(3).max(500) }));
@@ -11,3 +11,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!p) return apiError(404, "Property not found");
   return json({ property: p });
 }
+
+export const POST = withDb(handlePOST);

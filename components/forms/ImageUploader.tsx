@@ -25,8 +25,39 @@ export async function compressImage(file: File, maxDim = 1920, quality = 0.8): P
   return new File([blob], file.name.replace(/\.\w+$/, ".webp"), { type: "image/webp" });
 }
 
-/** Upload with progress (fetch has no upload progress, so XHR). */
-export function uploadWithProgress(url: string, file: File, onProgress: (pct: number) => void) {
+let directUpload: Promise<boolean> | null = null;
+function canUploadDirect() {
+  directUpload ??= fetch("/api/upload/token").then((r) => r.json()).then((d) => !!d.direct).catch(() => false);
+  return directUpload;
+}
+
+/**
+ * Upload a file and resolve to its URL. Goes straight to Vercel Blob when the server has it
+ * configured (no size limit from the serverless function), otherwise through our upload API.
+ */
+export async function uploadWithProgress(url: string, file: File, onProgress: (pct: number) => void) {
+  if (await canUploadDirect()) {
+    const { upload } = await import("@vercel/blob/client");
+    const kind = url.includes("video") ? "video" : "image";
+    const ext = file.name.split(".").pop() || file.type.split("/")[1] || "bin";
+    try {
+      const blob = await upload(`${kind}s/${Date.now()}.${ext}`, file, {
+        access: "public",
+        handleUploadUrl: "/api/upload/token",
+        clientPayload: kind,
+        contentType: file.type,
+        onUploadProgress: ({ percentage }) => onProgress(Math.round(percentage)),
+      });
+      return blob.url;
+    } catch (e) {
+      throw new Error((e as Error).message.replace(/^Vercel Blob: /, "") || "Upload failed");
+    }
+  }
+  return uploadViaApi(url, file, onProgress);
+}
+
+/** Upload through our API with progress (fetch has no upload progress, so XHR). */
+function uploadViaApi(url: string, file: File, onProgress: (pct: number) => void) {
   return new Promise<string>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const fd = new FormData();

@@ -1,11 +1,24 @@
 import "server-only";
+import { kv } from "./kv";
+
 /**
- * Rate limiting + cache. Uses Redis when REDIS_URL is configured (wire up
- * ioredis here); otherwise a per-process in-memory fixed window.
+ * Fixed-window rate limiting. Shared across instances through Redis when configured,
+ * otherwise per-process memory.
  */
 const windows = new Map<string, { count: number; reset: number }>();
 
-export function rateLimit(key: string, limit: number, windowMs: number) {
+export async function rateLimit(key: string, limit: number, windowMs: number) {
+  if (kv) {
+    try {
+      const k = `ff:rl:${key}`;
+      const [count, ttl] = (await kv.pipeline([["INCR", k], ["PTTL", k]])) as number[];
+      if (ttl < 0) await kv.cmd("PEXPIRE", k, windowMs);
+      const retryAfter = Math.ceil((ttl > 0 ? ttl : windowMs) / 1000);
+      return { ok: count <= limit, remaining: Math.max(0, limit - count), retryAfter };
+    } catch (e) {
+      console.error("[rate-limit] Redis unavailable, falling back to memory:", e);
+    }
+  }
   const now = Date.now();
   const w = windows.get(key);
   if (!w || w.reset < now) {

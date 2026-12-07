@@ -15,7 +15,7 @@ For a production build:
 
 ```bash
 npm run build
-FLATFINDER_DEMO=1 npm start   # FLATFINDER_DEMO=1 allows the dev JWT secret; otherwise set JWT_SECRET
+FLATFINDER_DEMO=1 npm start   # demo mode: dev JWT secret allowed, OTP shown on screen
 ```
 
 ### Demo accounts (log in with phone + OTP)
@@ -24,7 +24,7 @@ FLATFINDER_DEMO=1 npm start   # FLATFINDER_DEMO=1 allows the dev JWT secret; oth
 | ------ | ---------- | ----------------------------------------------------------- |
 | Owner  | 9876543210 | Ramesh Kumar: Premium plan, 6 listings, received enquiries  |
 | Seeker | 9123456789 | Priya Sharma: shortlists, sent enquiries, search alerts     |
-| Admin  | 9000000000 | Access to `/admin`                                          |
+| Admin  | 9000000000 | Access to `/admin` (demo mode only; in production use `ADMIN_PHONES`) |
 
 Any other 10-digit number starting with 6–9 signs up as a new user.
 
@@ -58,6 +58,25 @@ Any other 10-digit number starting with 6–9 signs up as a new user.
   - `sitemap.xml`, `robots.txt`, and FAQ and WebSite JSON-LD.
   - Real 404 and 308 status codes. Validation happens in segment layouts, outside the loading boundaries.
 
+## Deploying to Vercel
+
+Vercel runs the app as many short-lived server instances, so the site needs shared storage. Without it, logins, new listings and uploads get lost. Setup takes about 10 minutes, all in the Vercel dashboard (**your project → Settings / Storage**).
+
+1. **Storage → Create Database → Upstash for Redis** (the free plan is fine), then connect it to this project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+2. **Storage → Create → Blob**, then connect it to this project. This adds `BLOB_READ_WRITE_TOKEN`, used for photo and video uploads.
+3. **Settings → Environment Variables**, add:
+   - `JWT_SECRET`: a long random string, e.g. the output of `openssl rand -base64 32`.
+   - `ADMIN_PHONES`: your mobile number, e.g. `9812345678`. You get `/admin` when you log in with it.
+   - One SMS provider key, e.g. `TWOFACTOR_API_KEY` or `FAST2SMS_API_KEY` (see below). For a demo without SMS, set `FLATFINDER_DEMO=1` instead and the OTP is shown on screen.
+4. **Deployments → ⋯ → Redeploy** so the new variables take effect.
+5. Open `https://<your-domain>/api/health`. Every check should be filled in and `"ready": true`.
+
+Preview URLs (`…-<hash>-<team>.vercel.app`) are protected by Vercel Authentication by default, so only your team can open them. Share the production domain (**Settings → Domains**) instead, or turn off **Settings → Deployment Protection**.
+
+### How shared storage works
+
+The sample data is generated identically in every instance. Every change users make is written as a snapshot of the changed entry to a Redis list (`ff:log`). Before reading, each instance replays the entries it hasn't seen; after writing, it pushes its own. API routes do this through `withDb()` in `lib/api.ts`, and pages call `syncDb()`. View counts use a separate Redis hash. OTPs are held in a signed, httpOnly cookie, with the attempt counter in Redis.
+
 ## Architecture
 
 ```
@@ -87,8 +106,8 @@ All pages and API routes go through the repository functions in `lib/db.ts`.
 | SMS OTP          | one of: `FAST2SMS_API_KEY`, `TWOFACTOR_API_KEY`, `MSG91_*`, `TWILIO_*` (see below) | OTP shown on screen (dev / `FLATFINDER_DEMO=1` only) |
 | Payments         | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`| Demo checkout that upgrades instantly        |
 | WhatsApp (Gupshup)| `GUPSHUP_API_KEY`                      | Messages logged                              |
-| Rate limiting    | `REDIS_URL`                             | In-memory limiter                            |
-| File storage     | S3/R2 (see `lib/storage.ts`)            | In-memory, served from `/api/upload/file/:id`|
+| Shared data, rate limits | `KV_REST_API_URL`, `KV_REST_API_TOKEN` (Upstash Redis) | Per-process memory (local dev only) |
+| File storage     | `BLOB_READ_WRITE_TOKEN` (Vercel Blob)   | In-memory, served from `/api/upload/file/:id`|
 | Maps             | —                                       | Leaflet + OpenStreetMap tiles (no key needed)|
 
 ## Sending OTPs by SMS

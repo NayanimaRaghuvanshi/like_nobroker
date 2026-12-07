@@ -1,11 +1,12 @@
-import { adminStats, properties } from "@/lib/db";
+import { adminStats, properties, syncDb } from "@/lib/db";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { AdminCharts } from "./AdminCharts";
 import { formatINR, formatNumber } from "@/lib/utils";
 
 export const metadata = { title: "Dashboard" };
 
-export default function Page() {
+export default async function Page() {
+  await syncDb();
   const s = adminStats();
   const all = properties.all();
   // Listings created per week for the last 12 weeks.

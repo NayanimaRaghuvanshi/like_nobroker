@@ -96,3 +96,14 @@ export async function sendOtpSms(phone: string, otp: string): Promise<Result> {
   else console.info(`[otp] sent via ${p.name} to ******${phone.slice(-4)}`);
   return r;
 }
+
+/** Demo mode: no SMS provider, so the OTP is shown on screen and the demo accounts are advertised. */
+export function isDemoLogin() {
+  return !smsProvider() && (process.env.NODE_ENV !== "production" || process.env.FLATFINDER_DEMO === "1");
+}
+
+/** Phones that get the admin role: ADMIN_PHONES (comma separated), plus the demo admin in demo mode. */
+export function isAdminPhone(phone: string) {
+  const list = (process.env.ADMIN_PHONES ?? "").split(",").map((x) => x.replace(/\D/g, "").slice(-10)).filter(Boolean);
+  return list.includes(phone) || (isDemoLogin() && phone === "9000000000");
+}

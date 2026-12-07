@@ -4,13 +4,14 @@ import { notFound } from "next/navigation";
 import { PropertyDetail, propertyTitle } from "@/components/property/PropertyDetail";
 import { ContactCard, MobileContactBar } from "@/components/property/ContactCard";
 import { SimilarProperties } from "@/components/property/SimilarProperties";
-import { cities, localities, properties, users } from "@/lib/db";
+import { cities, localities, properties, users, syncDb } from "@/lib/db";
 import { SITE_URL, bhkLabel, bhkRooms, furnishingLabel, propertyTypeLabel } from "@/lib/constants";
 import { formatINR, idFromPropertyParam, propertyUrl, titleCase } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
 
 async function load(params: Props["params"]) {
+  await syncDb();
   const { slug } = await params;
   const p = properties.byId(idFromPropertyParam(slug));
   if (!p || p.status === "rejected") notFound();
@@ -18,6 +19,7 @@ async function load(params: Props["params"]) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await syncDb();
   const { p } = await load(params);
   const city = cities.get(p.city);
   const title = `${bhkLabel(p.bhkType)} ${furnishingLabel(p.furnishing)} ${propertyTypeLabel(p.propertyType)} in ${titleCase(p.locality)} ${formatINR(p.monthlyRent)}`;
@@ -31,6 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function PropertyPage({ params }: Props) {
+  await syncDb();
   const { p } = await load(params);
   properties.incrementViews(p.id);
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cities, localities, properties, reviews } from "@/lib/db";
+import { cities, localities, properties, reviews, syncDb } from "@/lib/db";
 import { PropertyCard } from "@/components/property/PropertyCard";
 import { SmartImage } from "@/components/shared/SmartImage";
 import { ReviewForm } from "./ReviewForm";
@@ -17,6 +17,7 @@ export function generateStaticParams() {
 }
 
 async function load(params: Props["params"]) {
+  await syncDb();
   const { city, locality } = await params;
   const c = cities.get(city);
   const l = c ? localities.get(city, locality) : null;
@@ -25,6 +26,7 @@ async function load(params: Props["params"]) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await syncDb();
   const { c, l } = await load(params);
   const title = `${l.name} Locality Guide — Rent, Commute & Lifestyle`;
   return {
@@ -36,6 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function Page({ params }: Props) {
+  await syncDb();
   const { c, l } = await load(params);
   const stats = localities.stats(c.slug, l.slug);
   const listings = properties.search({ city: c.slug, locality: l.slug, sort: "newest", perPage: 6 });

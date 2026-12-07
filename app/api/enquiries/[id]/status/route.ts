@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiError, json, parseBody, requireUser } from "@/lib/api";
+import { apiError, json, parseBody, requireUser, withDb } from "@/lib/api";
 import { enquiries } from "@/lib/db";
 import { TEMPLATES, notify } from "@/lib/notifications";
 
@@ -9,7 +9,7 @@ const schema = z.object({
   visitTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
 });
 
-export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handlePUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const e = enquiries.byId((await params).id);
@@ -28,7 +28,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   return json({ enquiry: updated });
 }
 
-export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const e = enquiries.byId((await params).id);
@@ -37,3 +37,6 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   enquiries.remove(e.id);
   return json({ ok: true });
 }
+
+export const PUT = withDb(handlePUT);
+export const DELETE = withDb(handleDELETE);

@@ -6,12 +6,13 @@ import { HowItWorks } from "@/components/home/HowItWorks";
 import { WhyChooseUs } from "@/components/home/WhyChooseUs";
 import { Testimonials } from "@/components/home/Testimonials";
 import { CTABanner } from "@/components/home/CTABanner";
-import { localities, properties } from "@/lib/db";
+import { localities, properties, syncDb } from "@/lib/db";
 import { SITE_URL } from "@/lib/constants";
 
 export const revalidate = 3600;
 
-export default function HomePage() {
+export default async function HomePage() {
+  await syncDb();
   const locData = localities.all().map((l) => {
     const s = localities.stats(l.city, l.slug);
     // Marketing counts are scaled up from the demo dataset.

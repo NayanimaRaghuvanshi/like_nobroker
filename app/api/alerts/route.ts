@@ -1,16 +1,16 @@
-import { apiError, json, parseBody, requireUser } from "@/lib/api";
+import { apiError, json, parseBody, requireUser, withDb } from "@/lib/api";
 import { alerts } from "@/lib/db";
 import { alertSchema } from "@/lib/validations";
 
 const LIMITS: Record<string, number> = { free: 1, basic: 5 };
 
-export async function GET() {
+async function handleGET() {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   return json({ items: alerts.list(auth.user.id).map((a) => ({ ...a, matchCount: alerts.matches(a).length })) });
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const limit = LIMITS[auth.user.subscriptionPlan] ?? Infinity;
@@ -21,3 +21,6 @@ export async function POST(req: Request) {
   if ("error" in body) return body.error;
   return json({ alert: alerts.create(auth.user.id, body.data) }, 201);
 }
+
+export const GET = withDb(handleGET);
+export const POST = withDb(handlePOST);

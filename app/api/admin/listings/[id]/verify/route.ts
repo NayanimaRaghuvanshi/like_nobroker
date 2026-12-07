@@ -1,8 +1,8 @@
-import { apiError, json, requireAdmin } from "@/lib/api";
+import { apiError, json, requireAdmin, withDb } from "@/lib/api";
 import { properties } from "@/lib/db";
 import { TEMPLATES, notify } from "@/lib/notifications";
 
-export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin();
   if ("error" in auth) return auth.error;
   const p = properties.update((await params).id, { isVerified: true, status: "active" });
@@ -10,3 +10,5 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   await notify(p.ownerId, ["email", "push"], TEMPLATES.listingVerified());
   return json({ property: p });
 }
+
+export const POST = withDb(handlePOST);

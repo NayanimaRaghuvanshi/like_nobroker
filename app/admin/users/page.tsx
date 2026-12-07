@@ -1,9 +1,10 @@
-import { properties, users } from "@/lib/db";
+import { properties, users, syncDb } from "@/lib/db";
 import { formatDate } from "@/lib/utils";
 
 export const metadata = { title: "Users" };
 
-export default function Page() {
+export default async function Page() {
+  await syncDb();
   const list = users.all();
   return (
     <div className="space-y-5">

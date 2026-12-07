@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
-  if (!user) return <LoginGate title="Admin Panel" message="Login with an admin account (demo: 9000000000)." />;
+  if (!user) return <LoginGate title="Admin Panel" message="Login with an admin phone number (set ADMIN_PHONES in your environment variables)." />;
   if (user.role !== "admin") {
     return <div className="container-ff py-24 text-center"><h1 className="text-2xl lg:text-3xl">403 — Admins only</h1><p className="mt-2 text-text-secondary">Your account doesn&apos;t have access to the admin panel.</p></div>;
   }

@@ -1,16 +1,16 @@
-import { apiError, json, requireUser } from "@/lib/api";
+import { apiError, json, requireUser, withDb } from "@/lib/api";
 import { properties } from "@/lib/db";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-export async function GET(_: Request, { params }: Ctx) {
+async function handleGET(_: Request, { params }: Ctx) {
   const p = properties.byId((await params).id);
   if (!p) return apiError(404, "Property not found");
   return json({ property: p });
 }
 
 
-export async function PUT(req: Request, { params }: Ctx) {
+async function handlePUT(req: Request, { params }: Ctx) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const p = properties.byId((await params).id);
@@ -27,7 +27,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   return json({ property: properties.update(p.id, allowed) });
 }
 
-export async function DELETE(_: Request, { params }: Ctx) {
+async function handleDELETE(_: Request, { params }: Ctx) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const p = properties.byId((await params).id);
@@ -35,3 +35,7 @@ export async function DELETE(_: Request, { params }: Ctx) {
   if (p.ownerId !== auth.user.id && auth.user.role !== "admin") return apiError(403, "Not your listing");
   return json({ property: properties.update(p.id, { status: "deactivated" }) });
 }
+
+export const GET = withDb(handleGET);
+export const PUT = withDb(handlePUT);
+export const DELETE = withDb(handleDELETE);

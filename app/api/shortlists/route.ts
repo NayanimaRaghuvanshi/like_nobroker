@@ -1,14 +1,14 @@
 import { z } from "zod";
-import { apiError, json, parseBody, requireUser } from "@/lib/api";
+import { apiError, json, parseBody, requireUser, withDb } from "@/lib/api";
 import { properties, shortlists } from "@/lib/db";
 
-export async function GET() {
+async function handleGET() {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   return json({ items: shortlists.list(auth.user.id) });
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const body = await parseBody(req, z.object({ property_id: z.string().min(1) }));
@@ -17,3 +17,6 @@ export async function POST(req: Request) {
   shortlists.add(auth.user.id, body.data.property_id);
   return json({ ok: true, ids: shortlists.ids(auth.user.id) }, 201);
 }
+
+export const GET = withDb(handleGET);
+export const POST = withDb(handlePOST);

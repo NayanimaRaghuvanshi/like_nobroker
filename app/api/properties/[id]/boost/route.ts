@@ -1,8 +1,8 @@
-import { apiError, json, requireUser } from "@/lib/api";
+import { apiError, json, requireUser, withDb } from "@/lib/api";
 import { properties } from "@/lib/db";
 
 /** Boost requires an active paid plan (Premium/Enterprise) or a one-off payment verified via /api/payments/verify. */
-export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const p = properties.byId((await params).id);
@@ -13,3 +13,5 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   }
   return json({ property: properties.boost(p.id) });
 }
+
+export const POST = withDb(handlePOST);

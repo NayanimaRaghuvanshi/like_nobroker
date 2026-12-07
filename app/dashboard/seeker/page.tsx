@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
-import { alerts, enquiries, properties, shortlists } from "@/lib/db";
+import { alerts, enquiries, properties, shortlists, syncDb } from "@/lib/db";
 import { LoginGate } from "@/components/auth/LoginGate";
 import { SeekerDashboard } from "@/components/dashboard/SeekerDashboard";
 
@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: "My Shortlist & Alerts", robots: { in
 const TABS = ["shortlisted", "contacted", "alerts", "compare", "preferences"] as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  await syncDb();
   const user = await getCurrentUser();
   if (!user) return <LoginGate title="Your Shortlist" message="Login to see your saved homes, enquiries and search alerts." />;
   const { tab } = await searchParams;

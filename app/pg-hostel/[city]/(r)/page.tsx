@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { cities, localities, pgs } from "@/lib/db";
+import { cities, localities, pgs, syncDb } from "@/lib/db";
 import { PGResults } from "./PGResults";
 import { SITE_URL } from "@/lib/constants";
 
 type Props = { params: Promise<{ city: string }>; searchParams: Promise<Record<string, string | undefined>> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await syncDb();
   const c = cities.get((await params).city);
   if (!c) return {};
   return {
@@ -17,6 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function Page({ params, searchParams }: Props) {
+  await syncDb();
   const c = cities.get((await params).city);
   if (!c) notFound();
   const sp = await searchParams;

@@ -1,7 +1,7 @@
-import { apiError, json, requireUser } from "@/lib/api";
+import { apiError, json, requireUser, withDb } from "@/lib/api";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, putFile } from "@/lib/storage";
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const form = await req.formData().catch(() => null);
@@ -11,3 +11,5 @@ export async function POST(req: Request) {
   if (file.size > MAX_IMAGE_BYTES) return apiError(413, "Image must be under 5MB");
   return json({ url: await putFile(file) }, 201);
 }
+
+export const POST = withDb(handlePOST);

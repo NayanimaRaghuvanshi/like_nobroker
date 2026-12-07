@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { apiError, json, parseBody, requireUser } from "@/lib/api";
+import { apiError, json, parseBody, requireUser, withDb } from "@/lib/api";
 import { OWNER_PLANS, SEEKER_PLANS } from "@/lib/constants";
 import { createOrder } from "@/lib/razorpay";
 
 const schema = z.object({ audience: z.enum(["owners", "seekers"]), plan: z.string(), annual: z.boolean().default(false) });
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const body = await parseBody(req, schema);
@@ -17,3 +17,5 @@ export async function POST(req: Request) {
   const order = await createOrder(amount, `${auth.user.id}:${plan.id}:${body.data.annual ? "y" : "m"}`);
   return json({ order, plan: plan.id, keyId: process.env.RAZORPAY_KEY_ID ?? null });
 }
+
+export const POST = withDb(handlePOST);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { json, parseBody, requireUser } from "@/lib/api";
+import { json, parseBody, requireUser, withDb } from "@/lib/api";
 import { flatmates } from "@/lib/db";
 
 const schema = z.object({
@@ -17,15 +17,18 @@ const schema = z.object({
   about: z.string().max(500),
 });
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const city = new URL(req.url).searchParams.get("city") ?? "bangalore";
   return json({ items: flatmates.byCity(city) });
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const body = await parseBody(req, schema);
   if ("error" in body) return body.error;
   return json({ profile: flatmates.create({ ...body.data, photo: null }) }, 201);
 }
+
+export const GET = withDb(handleGET);
+export const POST = withDb(handlePOST);

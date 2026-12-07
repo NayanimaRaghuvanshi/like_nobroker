@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { SearchResults } from "./SearchResults";
-import { cities, localities, properties } from "@/lib/db";
+import { cities, localities, properties, syncDb } from "@/lib/db";
 import { headingFor, parseSearchParams } from "@/lib/search";
 import { SITE_URL } from "@/lib/constants";
 import type { BHK } from "@/lib/types";
@@ -35,9 +35,10 @@ export function searchMetadata(citySlug?: string, localitySlug?: string, sp: SP 
   };
 }
 
-export function SearchPage({ citySlug, localitySlug, searchParams, bhk, basePath }: {
+export async function SearchPage({ citySlug, localitySlug, searchParams, bhk, basePath }: {
   citySlug?: string; localitySlug?: string; searchParams: SP; bhk?: BHK; basePath?: string;
 }) {
+  await syncDb();
   const { city, loc, params } = resolveSearch(citySlug, localitySlug, searchParams, bhk);
   const initial = properties.search({ ...params, city: city?.slug, locality: loc?.slug, perPage: 20 });
   const nearby = city && loc ? localities.nearby(city.slug, loc.slug) : city ? localities.byCity(city.slug).slice(0, 4) : [];

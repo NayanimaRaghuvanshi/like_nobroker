@@ -1,4 +1,4 @@
-import { apiError, json, parseBody, requireUser } from "@/lib/api";
+import { apiError, json, parseBody, requireUser, withDb } from "@/lib/api";
 import { alerts } from "@/lib/db";
 import { alertSchema } from "@/lib/validations";
 
@@ -12,7 +12,7 @@ async function own(ctx: Ctx) {
   return { alert: a };
 }
 
-export async function PUT(req: Request, ctx: Ctx) {
+async function handlePUT(req: Request, ctx: Ctx) {
   const r = await own(ctx);
   if ("error" in r) return r.error;
   const body = await parseBody(req, alertSchema.partial());
@@ -20,9 +20,12 @@ export async function PUT(req: Request, ctx: Ctx) {
   return json({ alert: alerts.update(r.alert.id, body.data) });
 }
 
-export async function DELETE(_: Request, ctx: Ctx) {
+async function handleDELETE(_: Request, ctx: Ctx) {
   const r = await own(ctx);
   if ("error" in r) return r.error;
   alerts.remove(r.alert.id);
   return json({ ok: true });
 }
+
+export const PUT = withDb(handlePUT);
+export const DELETE = withDb(handleDELETE);

@@ -1,7 +1,8 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import type { ZodType } from "zod";
-import { getCurrentUser } from "./auth";
+import { ConfigError, getCurrentUser } from "./auth";
+import { syncDb } from "./db";
 import type { User } from "./types";
 
 export const json = <T,>(data: T, init?: number | ResponseInit) =>
@@ -33,4 +34,34 @@ export async function requireAdmin(): Promise<{ user: User } | { error: NextResp
   if ("error" in r) return r;
   if (r.user.role !== "admin") return { error: apiError(403, "Admin only") };
   return r;
+}
+
+/**
+ * Wraps a route handler so it reads up-to-date shared data and persists what it changed
+ * before responding (see syncDb in lib/db.ts). Also turns missing configuration into a clear 503.
+ */
+export function withDb<A extends [Request, ...unknown[]]>(handler: (...args: A) => Response | Promise<Response>) {
+  return async (...args: A): Promise<Response> => {
+    try {
+      await syncDb();
+    } catch {
+      return apiError(503, "Storage is temporarily unavailable. Please try again in a moment.");
+    }
+    let res: Response;
+    try {
+      res = await handler(...args);
+    } catch (e) {
+      if (e instanceof ConfigError) {
+        console.error("[config]", e.message);
+        return apiError(503, e.message);
+      }
+      throw e;
+    }
+    try {
+      await syncDb();
+    } catch {
+      if (args[0].method !== "GET") return apiError(503, "Your change couldn't be saved. Please try again.");
+    }
+    return res;
+  };
 }

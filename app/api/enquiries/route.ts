@@ -1,4 +1,4 @@
-import { apiError, json, parseBody, requireUser } from "@/lib/api";
+import { apiError, json, parseBody, requireUser, withDb } from "@/lib/api";
 import { enquiries, properties, users } from "@/lib/db";
 import { TEMPLATES, notify } from "@/lib/notifications";
 import { rateLimit } from "@/lib/redis";
@@ -6,10 +6,10 @@ import { enquirySchema } from "@/lib/validations";
 import { bhkLabel } from "@/lib/constants";
 import { titleCase } from "@/lib/utils";
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
-  const rl = rateLimit(`enq:${auth.user.id}`, 30, 3600 * 1000);
+  const rl = await rateLimit(`enq:${auth.user.id}`, 30, 3600 * 1000);
   if (!rl.ok) return apiError(429, "Too many enquiries. Please slow down.");
   const body = await parseBody(req, enquirySchema);
   if ("error" in body) return body.error;
@@ -27,3 +27,5 @@ export async function POST(req: Request) {
     contact: owner ? { name: owner.name, phone: p.contactPreference === "show_phone" ? owner.phone : null, whatsapp: owner.phone } : null,
   }, 201);
 }
+
+export const POST = withDb(handlePOST);

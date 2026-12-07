@@ -24,6 +24,11 @@ export function AuthModal() {
   const [pendingUser, setPendingUser] = useState<SessionUser | null>(null);
   const [profile, setProfile] = useState({ name: "", email: "", role: "seeker" as "seeker" | "owner" | "both" });
 
+  const [demoMode, setDemoMode] = useState(false);
+  useEffect(() => {
+    if (!modalOpen) return;
+    fetch("/api/auth/send-otp").then((r) => r.json()).then((d) => setDemoMode(!!d.demo)).catch(() => {});
+  }, [modalOpen]);
   useEffect(() => {
     if (modalOpen) { setStep("phone"); setOtp(""); setError(null); setDevOtp(null); }
   }, [modalOpen]);
@@ -101,9 +106,11 @@ export function AuthModal() {
           <p className="mt-4 text-center text-xs text-text-secondary">
             By continuing, you agree to our <Link href="/terms" className="text-primary underline" onClick={closeAuth}>Terms</Link> and <Link href="/privacy" className="text-primary underline" onClick={closeAuth}>Privacy Policy</Link>
           </p>
-          <p className="mt-3 rounded-lg bg-slate-50 p-2 text-center text-[11px] text-text-muted">
-            Demo accounts: owner <b>9876543210</b> · seeker <b>9123456789</b> · admin <b>9000000000</b>
-          </p>
+          {demoMode && (
+            <p className="mt-3 rounded-lg bg-slate-50 p-2 text-center text-[11px] text-text-muted">
+              Demo accounts: owner <b>9876543210</b> · seeker <b>9123456789</b> · admin <b>9000000000</b>
+            </p>
+          )}
         </form>
       )}
 

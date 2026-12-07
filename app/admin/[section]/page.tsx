@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { adminStats, localities, properties } from "@/lib/db";
+import { adminStats, localities, properties, syncDb } from "@/lib/db";
 import { CITIES } from "@/lib/data/geo";
 import { TEMPLATES } from "@/lib/notifications";
 import { formatINR } from "@/lib/utils";
@@ -11,10 +11,12 @@ const TITLES: Record<string, string> = {
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string }> }) {
+  await syncDb();
   return { title: TITLES[(await params).section] ?? "Admin" };
 }
 
 export default async function Page({ params }: { params: Promise<{ section: string }> }) {
+  await syncDb();
   const { section } = await params;
   if (!TITLES[section]) notFound();
   const Table = ({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) => (

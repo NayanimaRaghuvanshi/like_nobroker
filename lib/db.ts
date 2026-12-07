@@ -8,6 +8,7 @@
  * lib/prisma.ts) — callers do not change.
  */
 import "server-only";
+import { kv } from "./kv";
 import type {
   Enquiry, EnquiryStatus, FlatmateProfile, Locality, PGListing, Property, Review, SearchAlert, SearchParams, User,
 } from "./types";
@@ -27,7 +28,6 @@ interface Store {
   reviews: Review[];
   pgs: PGListing[];
   flatmates: FlatmateProfile[];
-  otps: Map<string, { code: string; expires: number; attempts: number }>;
   rejections: Map<string, string>;
 }
 
@@ -46,14 +46,112 @@ function createStore(): Store {
     reviews: seedReviews(localities),
     pgs: seedPGs(localities),
     flatmates: seedFlatmates(localities),
-    otps: new Map(),
     rejections: new Map(),
   };
 }
 
 // Survive Next.js dev hot reloads.
-const g = globalThis as unknown as { __ffStore?: Store };
+const g = globalThis as unknown as { __ffStore?: Store; __ffSync?: SyncState };
 const store = (g.__ffStore ??= createStore());
+
+// ───────────────────────────── Persistence ─────────────────────────────
+/*
+ * The seed data is regenerated identically in every server instance. Everything users change is
+ * recorded as an entity snapshot in an append-only Redis list; each instance replays that log
+ * (from its own cursor) before reading and pushes its own changes before responding. Replaying
+ * in log order makes all instances converge. Without Redis (local dev) this is a no-op.
+ */
+type Collection = "users" | "properties" | "shortlists" | "enquiries" | "alerts" | "reviews" | "flatmates" | "rejections";
+type Op = { c: Collection; put?: unknown; del?: string };
+type SyncState = { cursor: number; pending: Op[]; views: Map<string, number>; viewsAt: number; baseViews: Map<string, number>; chain: Promise<void> };
+
+const LOG_KEY = "ff:log";
+const VIEWS_KEY = "ff:views";
+const sync: SyncState = (g.__ffSync ??= {
+  cursor: 0, pending: [], views: new Map(), viewsAt: 0, chain: Promise.resolve(),
+  baseViews: new Map(store.properties.map((p) => [p.id, p.viewCount] as [string, number])),
+} satisfies SyncState);
+
+const shortlistKey = (s: { userId: string; propertyId: string }) => `${s.userId}:${s.propertyId}`;
+const keyOf = (c: Collection, v: Record<string, unknown>) =>
+  c === "shortlists" ? shortlistKey(v as { userId: string; propertyId: string }) : String(v.id);
+
+function record(c: Collection, value: object) {
+  if (kv) sync.pending.push({ c, put: JSON.parse(JSON.stringify(value)) });
+}
+function recordDelete(c: Collection, key: string) {
+  if (kv) sync.pending.push({ c, del: key });
+}
+
+function apply(op: Op) {
+  if (op.c === "rejections") {
+    if (op.put) { const r = op.put as { id: string; reason: string }; store.rejections.set(r.id, r.reason); }
+    if (op.del) store.rejections.delete(op.del);
+    return;
+  }
+  const list = store[op.c] as unknown as Record<string, unknown>[];
+  const key = op.del ?? keyOf(op.c, op.put as Record<string, unknown>);
+  const i = list.findIndex((x) => keyOf(op.c, x) === key);
+  if (op.del !== undefined) {
+    if (i >= 0) list.splice(i, 1);
+  } else if (i >= 0) {
+    // Mutate in place so references held elsewhere stay valid.
+    Object.assign(list[i], op.put);
+  } else {
+    const newestFirst = op.c !== "users" && op.c !== "properties";
+    if (newestFirst) list.unshift(op.put as Record<string, unknown>);
+    else list.push(op.put as Record<string, unknown>);
+    if (op.c === "properties") sync.baseViews.set(key, (op.put as Property).viewCount ?? 0);
+  }
+}
+
+async function runSync() {
+  if (!kv) return;
+  const pending = sync.pending.splice(0);
+  const views = [...sync.views];
+  sync.views.clear();
+  const wantViews = Date.now() - sync.viewsAt > 30_000;
+  const cmds: (string | number)[][] = [];
+  if (pending.length) cmds.push(["RPUSH", LOG_KEY, ...pending.map((o) => JSON.stringify(o))]);
+  for (const [id, n] of views) cmds.push(["HINCRBY", VIEWS_KEY, id, n]);
+  cmds.push(["LRANGE", LOG_KEY, sync.cursor, -1]);
+  if (wantViews) cmds.push(["HGETALL", VIEWS_KEY]);
+  let res: unknown[];
+  try {
+    res = await kv.pipeline(cmds);
+  } catch (e) {
+    // Keep unsent changes for the next attempt.
+    sync.pending.unshift(...pending);
+    for (const [id, n] of views) sync.views.set(id, (sync.views.get(id) ?? 0) + n);
+    console.error("[db] sync failed:", e);
+    throw e;
+  }
+  const log = (res[pending.length ? 1 + views.length : views.length] as string[]) ?? [];
+  for (const raw of log) {
+    try { apply(JSON.parse(raw) as Op); } catch (e) { console.error("[db] bad log entry", e); }
+  }
+  sync.cursor += log.length;
+  if (wantViews) {
+    const flat = (res[res.length - 1] as string[]) ?? [];
+    for (let i = 0; i < flat.length; i += 2) {
+      const p = store.properties.find((x) => x.id === flat[i]);
+      if (p) p.viewCount = (sync.baseViews.get(p.id) ?? 0) + Number(flat[i + 1]);
+    }
+    sync.viewsAt = Date.now();
+  }
+}
+
+/**
+ * Bring this instance up to date with shared storage and push local changes.
+ * Call before reading (pages, route handlers) and again after writing.
+ */
+export function syncDb(): Promise<void> {
+  if (!kv) return Promise.resolve();
+  const next = sync.chain.then(runSync, runSync);
+  sync.chain = next.catch(() => {});
+  return next;
+}
+export const persistenceEnabled = !!kv;
 
 const nowIso = () => new Date().toISOString();
 const uid = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
@@ -69,31 +167,20 @@ export const users = {
       avatarUrl: null, subscriptionPlan: "free", createdAt: nowIso(),
     };
     store.users.push(u);
+    record("users", u);
     return u;
   },
   update(id: string, data: Partial<Pick<User, "name" | "email" | "role" | "subscriptionPlan">>) {
     const u = store.users.find((x) => x.id === id);
     if (!u) return null;
     Object.assign(u, data);
+    record("users", u);
     return u;
   },
-};
-
-// ───────────────────────────── OTP ─────────────────────────────
-export const otps = {
-  set(phone: string, code: string, ttlMs = 5 * 60 * 1000) {
-    store.otps.set(phone, { code, expires: Date.now() + ttlMs, attempts: 0 });
-  },
-  verify(phone: string, code: string): "ok" | "expired" | "invalid" | "locked" {
-    const rec = store.otps.get(phone);
-    if (!rec || rec.expires < Date.now()) return "expired";
-    if (rec.attempts >= 5) return "locked";
-    if (rec.code !== code) {
-      rec.attempts++;
-      return "invalid";
-    }
-    store.otps.delete(phone);
-    return "ok";
+  /** Re-create a user known only from their session token (another instance created them). */
+  restore(u: User) {
+    if (!store.users.some((x) => x.id === u.id)) store.users.push(u);
+    return store.users.find((x) => x.id === u.id)!;
   },
 };
 
@@ -130,8 +217,8 @@ export const properties = {
     const loc = store.localities.find((l) => l.city === data.city && l.slug === data.locality);
     const p: Property = {
       ...data,
-      id: `p${n}${Math.floor(Math.random() * 90 + 10)}`,
-      ref: `FF-${n}`,
+      id: `p${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`,
+      ref: `FF-${n}-${Math.floor(Math.random() * 900 + 100)}`,
       ownerId,
       slug: slugify(`${bhkLabel(data.bhkType)} flat for rent in ${loc?.name ?? data.locality} ${city?.name ?? data.city}`),
       // New listings go live immediately and are queued for verification review.
@@ -145,24 +232,30 @@ export const properties = {
       updatedAt: nowIso(),
     };
     store.properties.push(p);
+    sync.baseViews.set(p.id, 0);
+    record("properties", p);
     const owner = users.byId(ownerId);
-    if (owner && owner.role === "seeker") owner.role = "both";
+    if (owner && owner.role === "seeker") users.update(owner.id, { role: "both" });
     return p;
   },
   update(id: string, data: Partial<Property>) {
     const p = properties.byId(id);
     if (!p) return null;
     Object.assign(p, data, { updatedAt: nowIso() });
+    record("properties", p);
     return p;
   },
   incrementViews(id: string) {
     const p = properties.byId(id);
-    if (p) p.viewCount++;
+    if (!p) return;
+    p.viewCount++;
+    if (kv) sync.views.set(id, (sync.views.get(id) ?? 0) + 1);
   },
   boost: (id: string) => properties.update(id, { isBoosted: true }),
   pendingReview: () => store.properties.filter((p) => p.status === "pending" || (!p.isVerified && p.status === "active")),
   reject(id: string, reason: string) {
     store.rejections.set(id, reason);
+    record("rejections", { id, reason });
     return properties.update(id, { status: "rejected" });
   },
   rejectionReason: (id: string) => store.rejections.get(id) ?? null,
@@ -198,9 +291,11 @@ export const shortlists = {
   },
   add(userId: string, propertyId: string) {
     if (store.shortlists.some((s) => s.userId === userId && s.propertyId === propertyId)) return false;
-    store.shortlists.unshift({ userId, propertyId, createdAt: nowIso() });
+    const s = { userId, propertyId, createdAt: nowIso() };
+    store.shortlists.unshift(s);
+    record("shortlists", s);
     const p = properties.byId(propertyId);
-    if (p) p.shortlistCount++;
+    if (p) properties.update(p.id, { shortlistCount: p.shortlistCount + 1 });
     return true;
   },
   remove(userId: string, propertyId: string) {
@@ -208,7 +303,8 @@ export const shortlists = {
     store.shortlists = store.shortlists.filter((s) => !(s.userId === userId && s.propertyId === propertyId));
     const removed = store.shortlists.length < before;
     const p = properties.byId(propertyId);
-    if (removed && p) p.shortlistCount = Math.max(0, p.shortlistCount - 1);
+    if (removed) recordDelete("shortlists", shortlistKey({ userId, propertyId }));
+    if (removed && p) properties.update(p.id, { shortlistCount: Math.max(0, p.shortlistCount - 1) });
     return removed;
   },
 };
@@ -222,6 +318,7 @@ export const enquiries = {
     if (existing) {
       Object.assign(existing, { message: data.message || existing.message, channel: data.channel });
       if (data.visitDate) Object.assign(existing, { visitDate: data.visitDate, visitTime: data.visitTime ?? null, status: "visit_scheduled" });
+      record("enquiries", existing);
       return existing;
     }
     const e: Enquiry = {
@@ -231,7 +328,8 @@ export const enquiries = {
       ...data,
     };
     store.enquiries.unshift(e);
-    p.enquiryCount++;
+    record("enquiries", e);
+    properties.update(p.id, { enquiryCount: p.enquiryCount + 1 });
     return e;
   },
   byId: (id: string) => store.enquiries.find((e) => e.id === id) ?? null,
@@ -242,10 +340,12 @@ export const enquiries = {
     const e = enquiries.byId(id);
     if (!e) return null;
     Object.assign(e, data);
+    record("enquiries", e);
     return e;
   },
   remove(id: string) {
     store.enquiries = store.enquiries.filter((e) => e.id !== id);
+    recordDelete("enquiries", id);
   },
 };
 
@@ -256,16 +356,19 @@ export const alerts = {
   create(userId: string, data: Omit<SearchAlert, "id" | "userId" | "createdAt">) {
     const a: SearchAlert = { ...data, id: uid("alert"), userId, createdAt: nowIso() };
     store.alerts.unshift(a);
+    record("alerts", a);
     return a;
   },
   update(id: string, data: Partial<SearchAlert>) {
     const a = alerts.byId(id);
     if (!a) return null;
     Object.assign(a, data);
+    record("alerts", a);
     return a;
   },
   remove(id: string) {
     store.alerts = store.alerts.filter((a) => a.id !== id);
+    recordDelete("alerts", id);
   },
   matches(a: SearchAlert) {
     return runSearch(store.properties, {
@@ -286,6 +389,7 @@ export const reviews = {
   create(data: Omit<Review, "id" | "createdAt">) {
     const r: Review = { ...data, id: uid("rev"), createdAt: nowIso() };
     store.reviews.unshift(r);
+    record("reviews", r);
     return r;
   },
 };
@@ -297,6 +401,7 @@ export const flatmates = {
   create(data: Omit<FlatmateProfile, "id" | "createdAt">) {
     const f: FlatmateProfile = { ...data, id: uid("fm"), createdAt: nowIso() };
     store.flatmates.unshift(f);
+    record("flatmates", f);
     return f;
   },
 };
