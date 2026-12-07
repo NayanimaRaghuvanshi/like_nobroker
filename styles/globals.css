@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --primary: #6366f1;
+  --primary-hover: #4f46e5;
+  --primary-light: #eef2ff;
+  --primary-foreground: #ffffff;
+  --accent: #f59e0b;
+  --accent-hover: #d97706;
+  --accent-light: #fffbeb;
+  --success: #10b981;
+  --success-light: #ecfdf5;
+  --error: #ef4444;
+  --error-light: #fef2f2;
+  --warning: #f97316;
+  --warning-light: #fff7ed;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --border: #e2e8f0;
+  --border-hover: #cbd5e1;
+  --text-primary: #1e293b;
+  --text-secondary: #64748b;
+  --text-muted: #94a3b8;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-bg text-text-primary font-sans text-[15px] leading-6 lg:text-base lg:leading-[26px] antialiased; }
+  h1, h2, h3, h4 { @apply font-heading text-text-primary; }
+  h1 { @apply text-[28px] leading-9 font-bold lg:text-[40px] lg:leading-[48px]; }
+  h2 { @apply text-2xl leading-8 font-semibold lg:text-[32px] lg:leading-10; }
+  h3 { @apply text-xl leading-7 font-semibold lg:text-2xl lg:leading-8; }
+  h4 { @apply text-lg leading-[26px] font-semibold lg:text-xl lg:leading-7; }
+  :focus-visible { @apply outline-none ring-2 ring-primary/40 ring-offset-1; }
+}
+
+@layer components {
+  .container-ff { @apply max-w-7xl mx-auto px-4 md:px-6 lg:px-8; }
+  .btn { @apply inline-flex items-center justify-center gap-2 min-h-[44px] rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap; }
+  .btn-primary { @apply btn bg-primary text-white px-6 py-3 hover:bg-primary-hover shadow-sm; }
+  .btn-secondary { @apply btn bg-white border border-border text-text-primary px-6 py-3 font-medium hover:border-primary hover:text-primary; }
+  .btn-accent { @apply btn bg-accent text-white px-6 py-3 hover:bg-accent-hover shadow-md; }
+  .btn-ghost { @apply btn text-primary font-medium hover:bg-primary-light px-4 py-2; }
+  .btn-sm { @apply min-h-[36px] px-3 py-1.5 text-sm; }
+  .card { @apply bg-surface rounded-xl border border-border shadow-sm hover:shadow-md transition-all; }
+  .card-lift { @apply hover:-translate-y-0.5; }
+  .input { @apply w-full bg-white border border-border rounded-lg px-4 py-3 text-[15px] focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all placeholder:text-text-muted; }
+  .input-error { @apply border-error focus:border-error focus:ring-error/20; }
+  .label { @apply block text-sm font-medium text-text-primary mb-1.5; }
+  .helper { @apply text-xs text-text-secondary mt-1; }
+  .error-text { @apply text-xs text-error mt-1 animate-slide-down; }
+  .chip { @apply inline-flex items-center gap-1 bg-primary-light text-primary rounded-full px-3 py-1.5 text-sm font-medium cursor-pointer hover:bg-primary hover:text-white transition-colors select-none; }
+  .chip-selected { @apply bg-primary text-white; }
+  .caption { @apply text-xs font-medium text-text-secondary; }
+  .price { @apply text-xl leading-7 lg:text-2xl lg:leading-8 font-bold tabular-nums; }
+  .section { @apply py-16 lg:py-24; }
+  .skeleton { @apply animate-pulse bg-gray-200 rounded; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/* Dual range slider thumbs */
+.range-thumb::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; height: 20px; width: 20px; border-radius: 9999px; background: #fff; border: 2px solid var(--primary); box-shadow: var(--shadow-md); cursor: grab; }
+.range-thumb::-moz-range-thumb { pointer-events: auto; height: 18px; width: 18px; border-radius: 9999px; background: #fff; border: 2px solid var(--primary); box-shadow: var(--shadow-md); cursor: grab; }
+
+/* Leaflet popup card */
+.ff-popup .leaflet-popup-content-wrapper { border-radius: 14px; padding: 0; overflow: hidden; }
+.ff-popup .leaflet-popup-content { margin: 0; width: 240px !important; font-family: var(--font-inter), sans-serif; }
+.leaflet-container { font-family: var(--font-inter), sans-serif; }

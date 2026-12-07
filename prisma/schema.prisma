@@ -1,0 +1,186 @@
+// FlatFinder — PostgreSQL 15 + PostGIS.
+// Geography columns are `Unsupported` in Prisma; query them with $queryRaw (see lib/prisma.ts).
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis, pgcrypto]
+}
+
+model User {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phone                 String    @unique @db.VarChar(15)
+  name                  String?   @db.VarChar(100)
+  email                 String?   @db.VarChar(100)
+  role                  String    @default("seeker") @db.VarChar(20)
+  phoneVerified         Boolean   @default(false) @map("phone_verified")
+  avatarUrl             String?   @map("avatar_url")
+  subscriptionPlan      String    @default("free") @map("subscription_plan") @db.VarChar(20)
+  subscriptionExpiresAt DateTime? @map("subscription_expires_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  properties        Property[]    @relation("OwnerProperties")
+  shortlists        Shortlist[]
+  enquiriesSent     Enquiry[]     @relation("SeekerEnquiries")
+  enquiriesReceived Enquiry[]     @relation("OwnerEnquiries")
+  searchAlerts      SearchAlert[]
+  reviews           Review[]
+
+  @@map("users")
+}
+
+model Property {
+  id                   String                                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId              String?                               @map("owner_id") @db.Uuid
+  owner                User?                                 @relation("OwnerProperties", fields: [ownerId], references: [id], onDelete: Cascade)
+  slug                 String                                @unique @db.VarChar(200)
+  status               String                                @default("pending") @db.VarChar(20)
+  propertyType         String                                @map("property_type") @db.VarChar(30)
+  bhkType              String                                @map("bhk_type") @db.VarChar(10)
+  builtUpArea          Int                                   @map("built_up_area")
+  floorNumber          Int?                                  @map("floor_number")
+  totalFloors          Int?                                  @map("total_floors")
+  propertyAge          String?                               @map("property_age") @db.VarChar(20)
+  facing               String?                               @db.VarChar(10)
+  bathrooms            Int                                   @default(1)
+  balconies            Int                                   @default(0)
+  city                 String                                @db.VarChar(50)
+  locality             String                                @db.VarChar(100)
+  societyName          String?                               @map("society_name") @db.VarChar(200)
+  addressLine          String?                               @map("address_line")
+  pinCode              String?                               @map("pin_code") @db.VarChar(6)
+  location             Unsupported("geography(Point, 4326)")
+  monthlyRent          Decimal                               @map("monthly_rent") @db.Decimal(10, 2)
+  maintenance          Decimal                               @default(0) @db.Decimal(10, 2)
+  maintenanceIncluded  Boolean                               @default(false) @map("maintenance_included")
+  securityDeposit      Decimal?                              @map("security_deposit") @db.Decimal(12, 2)
+  lockInMonths         Int                                   @default(0) @map("lock_in_months")
+  availableFrom        DateTime?                             @map("available_from") @db.Date
+  availableImmediately Boolean                               @default(false) @map("available_immediately")
+  furnishing           String                                @db.VarChar(20)
+  furnishingItems      Json                                  @default("{}") @map("furnishing_items")
+  preferredTenant      String[]                              @map("preferred_tenant") @db.VarChar(50)
+  petsAllowed          Boolean                               @default(false) @map("pets_allowed")
+  nonVegAllowed        Boolean                               @default(true) @map("non_veg_allowed")
+  smokingAllowed       Boolean                               @default(false) @map("smoking_allowed")
+  photoUrls            String[]                              @map("photo_urls")
+  videoUrl             String?                               @map("video_url")
+  floorPlanUrl         String?                               @map("floor_plan_url")
+  amenities            String[]                              @db.VarChar(50)
+  description          String?
+  viewCount            Int                                   @default(0) @map("view_count")
+  enquiryCount         Int                                   @default(0) @map("enquiry_count")
+  shortlistCount       Int                                   @default(0) @map("shortlist_count")
+  isVerified           Boolean                               @default(false) @map("is_verified")
+  verifiedAt           DateTime?                             @map("verified_at")
+  isBoosted            Boolean                               @default(false) @map("is_boosted")
+  boostExpiresAt       DateTime?                             @map("boost_expires_at")
+  createdAt            DateTime                              @default(now()) @map("created_at")
+  updatedAt            DateTime                              @default(now()) @updatedAt @map("updated_at")
+
+  shortlists Shortlist[]
+  enquiries  Enquiry[]
+
+  @@index([city, locality], map: "idx_properties_city_locality")
+  @@index([bhkType], map: "idx_properties_bhk")
+  @@index([monthlyRent], map: "idx_properties_rent")
+  @@index([status], map: "idx_properties_status")
+  @@index([location], map: "idx_properties_location", type: Gist)
+  @@index([createdAt(sort: Desc)], map: "idx_properties_created")
+  @@index([ownerId], map: "idx_properties_owner")
+  @@map("properties")
+}
+
+model Shortlist {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String?  @map("property_id") @db.Uuid
+  property   Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, propertyId])
+  @@map("shortlists")
+}
+
+model Enquiry {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seekerId   String?   @map("seeker_id") @db.Uuid
+  seeker     User?     @relation("SeekerEnquiries", fields: [seekerId], references: [id])
+  propertyId String?   @map("property_id") @db.Uuid
+  property   Property? @relation(fields: [propertyId], references: [id])
+  ownerId    String?   @map("owner_id") @db.Uuid
+  owner      User?     @relation("OwnerEnquiries", fields: [ownerId], references: [id])
+  message    String?
+  channel    String    @default("whatsapp") @db.VarChar(20)
+  status     String    @default("sent") @db.VarChar(20)
+  visitDate  DateTime? @map("visit_date") @db.Date
+  visitTime  DateTime? @map("visit_time") @db.Time
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@map("enquiries")
+}
+
+model SearchAlert {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String?   @map("user_id") @db.Uuid
+  user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city            String    @db.VarChar(50)
+  localities      String[]  @db.VarChar(100)
+  bhkTypes        String[]  @map("bhk_types") @db.VarChar(10)
+  minBudget       Decimal?  @map("min_budget") @db.Decimal(10, 2)
+  maxBudget       Decimal?  @map("max_budget") @db.Decimal(10, 2)
+  furnishing      String[]  @db.VarChar(20)
+  preferredTenant String?   @map("preferred_tenant") @db.VarChar(50)
+  isActive        Boolean   @default(true) @map("is_active")
+  lastNotifiedAt  DateTime? @map("last_notified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@map("search_alerts")
+}
+
+model Locality {
+  id            String                                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  city          String                                 @db.VarChar(50)
+  name          String                                 @db.VarChar(100)
+  slug          String                                 @db.VarChar(100)
+  location      Unsupported("geography(Point, 4326)")?
+  description   String?
+  safetyScore   Decimal?                               @map("safety_score") @db.Decimal(2, 1)
+  commuteData   Json?                                  @map("commute_data")
+  amenityData   Json?                                  @map("amenity_data")
+  avgRent1bhk   Decimal?                               @map("avg_rent_1bhk") @db.Decimal(10, 2)
+  avgRent2bhk   Decimal?                               @map("avg_rent_2bhk") @db.Decimal(10, 2)
+  avgRent3bhk   Decimal?                               @map("avg_rent_3bhk") @db.Decimal(10, 2)
+  totalListings Int                                    @default(0) @map("total_listings")
+  coverImageUrl String?                                @map("cover_image_url")
+  createdAt     DateTime                               @default(now()) @map("created_at")
+  updatedAt     DateTime                               @default(now()) @updatedAt @map("updated_at")
+
+  reviews Review[]
+
+  @@unique([city, slug])
+  @@map("localities")
+}
+
+model Review {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String?   @map("user_id") @db.Uuid
+  user          User?     @relation(fields: [userId], references: [id])
+  localityId    String?   @map("locality_id") @db.Uuid
+  locality      Locality? @relation(fields: [localityId], references: [id])
+  rating        Int
+  reviewText    String?   @map("review_text")
+  pros          String[]
+  cons          String[]
+  livedDuration String?   @map("lived_duration") @db.VarChar(20)
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@map("reviews")
+}
