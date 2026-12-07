@@ -8,19 +8,24 @@ export function Modal({ open, onClose, title, children, className, hideClose }: 
   open: boolean; onClose: () => void; title?: string; children: React.ReactNode; className?: string; hideClose?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  // Callers usually pass an inline onClose; keep it in a ref so the effect below runs only when
+  // the modal opens/closes. Re-running it on every render would steal focus after each keystroke.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
-    panel.current?.focus();
+    // Keep focus on an autoFocus field inside the dialog; otherwise focus the dialog itself.
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
       prev?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open || typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 backdrop-blur-sm animate-fade-in md:items-center md:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

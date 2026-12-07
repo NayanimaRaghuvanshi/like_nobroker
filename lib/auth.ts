@@ -62,7 +62,8 @@ export function generateOtp() {
 }
 
 /** Whether the OTP is echoed back to the client (no SMS provider configured). */
-export const OTP_DEV_MODE = !process.env.MSG91_AUTH_KEY;
+/** Without an SMS provider the OTP is returned to the client and shown on screen (demo mode). */
+export const OTP_DEV_MODE = !(process.env.MSG91_AUTH_KEY && process.env.MSG91_OTP_TEMPLATE_ID);
 
 export function publicUser(u: User) {
   return { id: u.id, phone: u.phone, name: u.name, email: u.email, role: u.role, subscriptionPlan: u.subscriptionPlan };

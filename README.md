@@ -84,7 +84,7 @@ All pages and API routes go through the repository functions in `lib/db.ts`.
 
 | Service          | Env var(s)                              | Behaviour when unset                         |
 | ---------------- | --------------------------------------- | -------------------------------------------- |
-| SMS OTP (MSG91)  | `MSG91_AUTH_KEY`                        | OTP returned as `devOtp` and logged          |
+| SMS OTP (MSG91)  | `MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID` | OTP shown on screen in the login modal and logged |
 | Payments         | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`| Demo checkout that upgrades instantly        |
 | WhatsApp (Gupshup)| `GUPSHUP_API_KEY`                      | Messages logged                              |
 | Rate limiting    | `REDIS_URL`                             | In-memory limiter                            |

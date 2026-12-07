@@ -115,9 +115,10 @@ export function AuthModal() {
             <button type="button" onClick={() => setStep("phone")} className="font-medium text-primary hover:underline">Edit</button>
           </p>
           {devOtp && (
-            <p className="mt-3 rounded-lg bg-accent-light px-3 py-2 text-xs text-accent-hover">
-              Dev mode (no SMS provider configured): your OTP is <b className="tabular-nums">{devOtp}</b>
-            </p>
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-accent/40 bg-accent-light px-3 py-2.5 text-sm text-text-primary">
+              <span>Demo mode: no SMS is sent. Your OTP is <b className="text-base tracking-widest tabular-nums">{devOtp}</b></span>
+              <button type="button" onClick={() => { setOtp(devOtp); void verify(devOtp); }} className="shrink-0 font-semibold text-primary hover:underline">Use it</button>
+            </div>
           )}
           <div className="mt-6">
             <OTPInput value={otp} onChange={(v) => { setOtp(v); setError(null); }} onComplete={(v) => void verify(v)} error={!!error} disabled={loading} />
