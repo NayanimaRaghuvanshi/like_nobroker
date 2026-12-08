@@ -5,8 +5,20 @@ import "server-only";
  * "Upstash for Redis" integration (KV_REST_API_*) or directly (UPSTASH_REDIS_REST_*).
  * Returns null when not configured — the app then runs on per-process memory (local dev).
  */
-const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+/**
+ * The Vercel integration names the variables after a prefix chosen when connecting
+ * (default KV_…; e.g. STORAGE_KV_REST_API_URL with a custom prefix), so accept any of them.
+ */
+function findEnv(suffixes: string[]) {
+  for (const suffix of suffixes) {
+    if (process.env[suffix]) return process.env[suffix];
+    const key = Object.keys(process.env).find((k) => k.endsWith(`_${suffix}`) && !k.includes("READ_ONLY") && process.env[k]);
+    if (key) return process.env[key];
+  }
+  return undefined;
+}
+const URL_ = findEnv(["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL"]);
+const TOKEN = findEnv(["KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_TOKEN"]);
 
 export type Cmd = (string | number)[];
 
