@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
-import { enquiries, properties, users, syncDb } from "@/lib/db";
+import { enquiries, persistenceEnabled, properties, users, syncDb } from "@/lib/db";
 import { LoginGate } from "@/components/auth/LoginGate";
 import { OwnerDashboard } from "@/components/dashboard/OwnerDashboard";
 
 export const metadata: Metadata = { title: "Owner Dashboard", robots: { index: false } };
 
-const TABS = ["listings", "enquiries", "analytics", "billing"] as const;
+const TABS = ["listings", "visits", "enquiries", "analytics", "billing"] as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await syncDb();
@@ -25,6 +25,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
       initialEnquiries={received}
       plan={user.subscriptionPlan}
       name={user.name ?? "there"}
+      storageWarning={user.role === "admin" && !persistenceEnabled && process.env.NODE_ENV === "production"}
     />
   );
 }

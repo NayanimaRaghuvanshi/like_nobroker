@@ -50,7 +50,10 @@ export function useContactOwner(p: Pick<Property, "id" | "bhkType" | "locality" 
       window.location.href = `tel:+91${c.phone}`;
     }),
     scheduleVisit: async (visitDate: string, visitTime: string) => {
-      const c = await enquire("visit", { visitDate, visitTime, message: `Visit request for ${visitDate} at ${visitTime}` });
+      const day = new Date(`${visitDate}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+      const h = Number(visitTime.slice(0, 2));
+      const slot = `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+      const c = await enquire("visit", { visitDate, visitTime, message: `I'd like to visit on ${day} at ${slot}.` });
       if (c) toast("Visit request sent to the owner 📅", "success");
       return !!c;
     },

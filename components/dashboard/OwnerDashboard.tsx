@@ -3,12 +3,13 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { BarChart3, CreditCard, Eye, Home, Inbox, MessageSquare, Plus, TrendingUp } from "lucide-react";
+import { AlertTriangle, BarChart3, CalendarCheck, CreditCard, Eye, Home, Inbox, MessageSquare, Plus, TrendingUp } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { StatCard } from "./StatCard";
 import { ListingCard } from "./ListingCard";
 import { EnquiryCard, type OwnerEnquiry } from "./EnquiryCard";
 import { ScheduleVisitModal } from "./ScheduleVisitModal";
+import { VisitSchedule, localDay } from "./VisitSchedule";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Modal } from "@/components/shared/Modal";
 import { toast } from "@/components/shared/Toast";
@@ -22,10 +23,10 @@ import { cn, formatDate, formatINR, formatNumber, titleCase } from "@/lib/utils"
 const ViewsEnquiriesChart = dynamic(() => import("./AnalyticsChart").then((m) => m.ViewsEnquiriesChart), { ssr: false, loading: () => <div className="skeleton h-[280px]" /> });
 const SourcesPie = dynamic(() => import("./AnalyticsChart").then((m) => m.SourcesPie), { ssr: false, loading: () => <div className="skeleton h-[280px]" /> });
 
-type Tab = "listings" | "enquiries" | "analytics" | "billing";
+type Tab = "listings" | "visits" | "enquiries" | "analytics" | "billing";
 
-export function OwnerDashboard({ tab, initialListings, initialEnquiries, plan, name }: {
-  tab: Tab; initialListings: Property[]; initialEnquiries: OwnerEnquiry[]; plan: string; name: string;
+export function OwnerDashboard({ tab, initialListings, initialEnquiries, plan, name, storageWarning }: {
+  tab: Tab; initialListings: Property[]; initialEnquiries: OwnerEnquiry[]; plan: string; name: string; storageWarning?: boolean;
 }) {
   const router = useRouter();
   const [listings, setListings] = useState(initialListings);
@@ -38,6 +39,7 @@ export function OwnerDashboard({ tab, initialListings, initialEnquiries, plan, n
 
   const items = [
     { key: "listings", label: "My Listings", icon: Home, href: "?tab=listings" },
+    { key: "visits", label: "Visit Schedule", icon: CalendarCheck, href: "?tab=visits", badge: enquiries.filter((e) => e.visitDate && e.visitDate >= localDay() && !["closed", "declined"].includes(e.status)).length },
     { key: "enquiries", label: "Enquiries", icon: Inbox, href: "?tab=enquiries", badge: enquiries.filter((e) => e.status === "sent").length },
     { key: "analytics", label: "Analytics", icon: BarChart3, href: "?tab=analytics" },
     { key: "billing", label: "Plans & Billing", icon: CreditCard, href: "?tab=billing" },
@@ -68,6 +70,8 @@ export function OwnerDashboard({ tab, initialListings, initialEnquiries, plan, n
       setEnquiries((list) => list.map((x) => (x.id === e.id ? { ...x, ...r.enquiry } : x)));
       if (status === "declined") toast("Enquiry declined", "info");
       if (status === "visit_scheduled") toast("Visit scheduled — the seeker has been notified", "success");
+      if (status === "responded" && e.visitDate) toast("Visit confirmed", "success");
+      if (status === "closed") toast("Marked as done", "success");
       return true;
     } catch (err) { toast((err as Error).message, "error"); return false; }
   }
@@ -107,6 +111,15 @@ export function OwnerDashboard({ tab, initialListings, initialEnquiries, plan, n
         </div>
         <Link href="/post-property" className="btn-primary"><Plus className="h-4 w-4" /> Post New Property</Link>
       </div>
+      {storageWarning && (
+        <div className="mb-6 flex gap-3 rounded-xl border border-warning/40 bg-warning-light p-4 text-sm">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-warning" />
+          <div>
+            <b>Admin notice: shared storage isn&apos;t connected.</b> On Vercel, listings, accounts and visit requests are kept in temporary memory and can
+            disappear or be missing from this page. In Vercel open <b>Storage → Create Database → Upstash for Redis</b>, connect it to this project, then redeploy.
+          </div>
+        </div>
+      )}
       <div className="grid gap-6 xl:grid-cols-[220px_1fr]">
         <aside className="xl:sticky xl:top-24 xl:h-fit"><Sidebar items={items} active={tab} /></aside>
         <div className="min-w-0">
@@ -134,6 +147,10 @@ export function OwnerDashboard({ tab, initialListings, initialEnquiries, plan, n
                 </div>
               )}
             </div>
+          )}
+
+          {tab === "visits" && (
+            <VisitSchedule enquiries={enquiries} onStatus={(e, s) => void setStatus(e, s)} onReschedule={(e) => setScheduling(e)} />
           )}
 
           {tab === "enquiries" && (
