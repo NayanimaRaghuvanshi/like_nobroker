@@ -270,8 +270,8 @@ export function PostPropertyForm() {
       <div className="mx-auto max-w-md px-4 py-20 text-center">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary-light"><Lock className="h-7 w-7 text-primary" /></div>
         <h1 className="mt-4 text-2xl lg:text-3xl">Post Your Property — It&apos;s FREE</h1>
-        <p className="mt-2 text-text-secondary">Verify your phone number to list your property. Your progress is saved automatically.</p>
-        <button onClick={() => openAuth()} className="btn-primary mt-6">Login with OTP to continue</button>
+        <p className="mt-2 text-text-secondary">Log in or create a free account to list your property. Your progress is saved automatically.</p>
+        <button onClick={() => openAuth()} className="btn-primary mt-6">Log in or sign up to continue</button>
       </div>
     );
   }
@@ -514,7 +514,7 @@ export function PostPropertyForm() {
             <section className="rounded-xl border border-border bg-surface p-5">
               <h3 className="text-lg lg:text-lg">Verification</h3>
               <ul className="mt-3 space-y-2 text-sm">
-                <li>✅ Phone verified (+91 {user.phone})</li>
+                <li>📞 Contact number: +91 {user.phone}</li>
                 <li>⏳ Photos will be reviewed within 24 hours</li>
                 <li className="flex flex-wrap items-center gap-2">🏆 Upload ownership proof for Verified Owner badge <span className="text-text-muted">(optional)</span>
                   <label className="cursor-pointer text-sm font-medium text-primary hover:underline">Upload document<input type="file" hidden accept="image/*,application/pdf" onChange={(e) => e.target.files?.[0] && toast("Document received — we'll review it with your listing", "success")} /></label>
@@ -524,7 +524,7 @@ export function PostPropertyForm() {
             <section className="rounded-xl border border-border bg-surface p-5">
               <h3 className="text-lg lg:text-lg">Contact preferences</h3>
               <div className="mt-2">
-                <Checkbox type="radio" name="contact" label="Show my number to verified seekers" checked={s.contactPreference === "show_phone"} onChange={() => set("contactPreference", "show_phone")} />
+                <Checkbox type="radio" name="contact" label="Show my number to logged-in seekers" checked={s.contactPreference === "show_phone"} onChange={() => set("contactPreference", "show_phone")} />
                 <Checkbox type="radio" name="contact" label="WhatsApp only (hide phone)" checked={s.contactPreference === "whatsapp_only"} onChange={() => set("contactPreference", "whatsapp_only")} />
               </div>
               <div className="mt-4 space-y-1 border-t border-border pt-4">

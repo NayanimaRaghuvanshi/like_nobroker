@@ -2,9 +2,9 @@ import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { users } from "./db";
-import { kv } from "./kv";
 import type { User } from "./types";
 
 export const SESSION_COOKIE = "ff_session";
@@ -59,7 +59,7 @@ export async function getCurrentUser(): Promise<User | null> {
   if (u) return u;
   // Signed up on another instance and shared storage isn't configured / not yet synced.
   if (!s.claims) return null;
-  return users.restore({ id: s.id, phoneVerified: true, avatarUrl: null, ...s.claims });
+  return users.restore({ id: s.id, phoneVerified: false, avatarUrl: null, passwordHash: null, ...s.claims });
 }
 
 /** JSON response that also refreshes the session cookie (after login or profile/plan changes). */
@@ -69,64 +69,7 @@ export async function withSession<T>(user: User, body: T) {
   return res;
 }
 
-// ───────────── OTP (stateless: a signed, httpOnly cookie holds a keyed hash of the code) ─────────────
-const OTP_COOKIE = "ff_otp";
-const OTP_TTL_S = 5 * 60;
-const MAX_OTP_ATTEMPTS = 5;
-const localAttempts = new Map<string, { n: number; exp: number }>();
 
-function otpHash(phone: string, code: string) {
-  return createHmac("sha256", secretString()).update(`otp:${phone}:${code}`).digest("base64url");
-}
-
-async function bumpAttempts(jti: string, by = 1): Promise<number> {
-  if (kv) {
-    const [n] = (await kv.pipeline([["INCRBY", `ff:otp:${jti}`, by], ["EXPIRE", `ff:otp:${jti}`, OTP_TTL_S]])) as number[];
-    return n;
-  }
-  const now = Date.now();
-  for (const [k, v] of localAttempts) if (v.exp < now) localAttempts.delete(k);
-  const rec = localAttempts.get(jti) ?? { n: 0, exp: now + OTP_TTL_S * 1000 };
-  rec.n += by;
-  localAttempts.set(jti, rec);
-  return rec.n;
-}
-
-export async function setOtpCookie(res: NextResponse, phone: string, code: string) {
-  const token = await new SignJWT({ ph: phone, h: otpHash(phone, code) })
-    .setProtectedHeader({ alg: "HS256" })
-    .setJti(crypto.randomUUID())
-    .setExpirationTime(`${OTP_TTL_S}s`)
-    .sign(secret());
-  res.cookies.set(OTP_COOKIE, token, {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/api/auth", maxAge: OTP_TTL_S,
-  });
-}
-
-export function clearOtpCookie(res: NextResponse) {
-  res.cookies.set(OTP_COOKIE, "", { path: "/api/auth", maxAge: 0 });
-}
-
-export async function checkOtp(phone: string, code: string): Promise<"ok" | "expired" | "invalid" | "locked"> {
-  const jar = await cookies();
-  const token = jar.get(OTP_COOKIE)?.value;
-  if (!token) return "expired";
-  let payload: { ph?: string; h?: string; jti?: string };
-  try {
-    ({ payload } = await jwtVerify(token, secret()));
-  } catch (e) {
-    if (e instanceof ConfigError) throw e;
-    return "expired";
-  }
-  if (payload.ph !== phone || !payload.h || !payload.jti) return "expired";
-  const attempts = await bumpAttempts(payload.jti);
-  if (attempts > MAX_OTP_ATTEMPTS) return "locked";
-  const a = Buffer.from(otpHash(phone, code));
-  const b = Buffer.from(payload.h);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return "invalid";
-  await bumpAttempts(payload.jti, 100); // single use
-  return "ok";
-}
 
 export function setSessionCookie(res: NextResponse, token: string) {
   res.cookies.set(SESSION_COOKIE, token, {
@@ -142,12 +85,38 @@ export function clearSessionCookie(res: NextResponse) {
   res.cookies.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
 }
 
-export function generateOtp() {
-  const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf);
-  return String(100000 + (buf[0] % 900000));
+// ───────────── Passwords (scrypt) ─────────────
+const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16);
+  const hash = await scrypt(password, salt, 32);
+  return `scrypt$${salt.toString("base64url")}$${hash.toString("base64url")}`;
 }
 
+export async function verifyPassword(password: string, stored: string | null | undefined) {
+  const [algo, salt, hash] = (stored ?? "").split("$");
+  if (algo !== "scrypt" || !salt || !hash) {
+    await scrypt(password, randomBytes(16), 32); // similar timing for unknown accounts
+    return false;
+  }
+  const expected = Buffer.from(hash, "base64url");
+  const actual = await scrypt(password, Buffer.from(salt, "base64url"), expected.length);
+  return timingSafeEqual(actual, expected);
+}
+
+/** Demo mode (local dev, or FLATFINDER_DEMO=1): the sample accounts can log in with DEMO_PASSWORD. */
+export const DEMO_PASSWORD = "demo1234";
+export const DEMO_PHONES = ["9876543210", "9123456789", "9000000000"];
+export function isDemoMode() {
+  return process.env.NODE_ENV !== "production" || process.env.FLATFINDER_DEMO === "1";
+}
+
+/** Phones that get the admin role: ADMIN_PHONES (comma separated), plus the demo admin in demo mode. */
+export function isAdminPhone(phone: string) {
+  const list = (process.env.ADMIN_PHONES ?? "").split(",").map((x) => x.replace(/\D/g, "").slice(-10)).filter(Boolean);
+  return list.includes(phone) || (isDemoMode() && phone === "9000000000");
+}
 
 export function publicUser(u: User) {
   return { id: u.id, phone: u.phone, name: u.name, email: u.email, role: u.role, subscriptionPlan: u.subscriptionPlan };

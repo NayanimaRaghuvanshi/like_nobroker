@@ -9,7 +9,7 @@ import type { Property } from "@/lib/types";
 interface Contact { name: string | null; phone: string | null; whatsapp: string }
 
 /**
- * Contact gating: every action requires OTP login; the owner's number is only
+ * Contact gating: every action requires login; the owner's number is only
  * returned by /api/enquiries once the enquiry is recorded.
  */
 export function useContactOwner(p: Pick<Property, "id" | "bhkType" | "locality" | "ref">) {

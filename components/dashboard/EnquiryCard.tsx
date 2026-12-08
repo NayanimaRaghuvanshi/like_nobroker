@@ -35,7 +35,7 @@ export function EnquiryCard({ e, onStatus, onSchedule }: { e: OwnerEnquiry; onSt
         <Badge variant={STATUS[e.status].v} icon={false}>{STATUS[e.status].label}</Badge>
       </div>
       <div className="mt-2 space-y-1 text-sm text-text-secondary">
-        <div>📞 {phone ? maskPhone(phone) : "—"} (Verified) • {e.seekerProfile?.occupation ?? "—"}</div>
+        <div>📞 {phone ? maskPhone(phone) : "—"} • {e.seekerProfile?.occupation ?? "—"}</div>
         <div>{e.seekerProfile?.household} • Budget: {e.seekerProfile?.budget} • Move: {e.seekerProfile?.moveIn}</div>
         {e.message && <div className="text-text-primary">Enquiry: &ldquo;{e.message}&rdquo;</div>}
         <div>📅 Received: {received(e.createdAt)}</div>

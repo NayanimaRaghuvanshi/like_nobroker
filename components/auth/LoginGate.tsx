@@ -5,7 +5,7 @@ import { Lock } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 
 /** Shown by protected server pages when there is no session; refreshes the page after login. */
-export function LoginGate({ title = "Login required", message = "Verify your phone number to continue." }: { title?: string; message?: string }) {
+export function LoginGate({ title = "Login required", message = "Log in or create a free account to continue." }: { title?: string; message?: string }) {
   const router = useRouter();
   const { user, openAuth } = useAuthStore();
   useEffect(() => { if (user) router.refresh(); }, [user, router]);

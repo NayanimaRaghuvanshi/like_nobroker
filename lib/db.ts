@@ -161,16 +161,16 @@ export const users = {
   byId: (id: string) => store.users.find((u) => u.id === id) ?? null,
   byPhone: (phone: string) => store.users.find((u) => u.phone === phone) ?? null,
   all: () => store.users,
-  create(phone: string): User {
+  create(phone: string, data: Partial<Pick<User, "name" | "email" | "role" | "passwordHash">> = {}): User {
     const u: User = {
-      id: uid("u"), phone, name: null, email: null, role: "seeker", phoneVerified: true,
-      avatarUrl: null, subscriptionPlan: "free", createdAt: nowIso(),
+      id: uid("u"), phone, name: null, email: null, role: "seeker", phoneVerified: false,
+      avatarUrl: null, subscriptionPlan: "free", createdAt: nowIso(), passwordHash: null, ...data,
     };
     store.users.push(u);
     record("users", u);
     return u;
   },
-  update(id: string, data: Partial<Pick<User, "name" | "email" | "role" | "subscriptionPlan">>) {
+  update(id: string, data: Partial<Pick<User, "name" | "email" | "role" | "subscriptionPlan" | "passwordHash">>) {
     const u = store.users.find((x) => x.id === id);
     if (!u) return null;
     Object.assign(u, data);

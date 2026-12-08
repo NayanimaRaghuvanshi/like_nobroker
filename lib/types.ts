@@ -17,6 +17,8 @@ export interface User {
   avatarUrl: string | null;
   subscriptionPlan: "free" | "basic" | "premium" | "enterprise" | "unlimited";
   createdAt: string;
+  /** scrypt hash; never sent to the browser. Accounts without one can't log in until a password is set. */
+  passwordHash?: string | null;
 }
 
 export interface Photo {

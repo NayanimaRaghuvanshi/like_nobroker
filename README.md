@@ -9,16 +9,16 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-No database or API keys are needed. The app runs on a seeded in-memory store with about 355 listings across 6 cities and 48 localities. OTPs come back in the API response and are shown in the login modal.
+No database or API keys are needed. The app runs on a seeded in-memory store with about 355 listings across 6 cities and 48 localities.
 
 For a production build:
 
 ```bash
 npm run build
-FLATFINDER_DEMO=1 npm start   # demo mode: dev JWT secret allowed, OTP shown on screen
+FLATFINDER_DEMO=1 npm start   # demo mode: dev JWT secret allowed, demo accounts enabled
 ```
 
-### Demo accounts (log in with phone + OTP)
+### Demo accounts (local dev or `FLATFINDER_DEMO=1`; password `demo1234`)
 
 | Role   | Phone      | Notes                                                       |
 | ------ | ---------- | ----------------------------------------------------------- |
@@ -26,7 +26,7 @@ FLATFINDER_DEMO=1 npm start   # demo mode: dev JWT secret allowed, OTP shown on 
 | Seeker | 9123456789 | Priya Sharma: shortlists, sent enquiries, search alerts     |
 | Admin  | 9000000000 | Access to `/admin` (demo mode only; in production use `ADMIN_PHONES`) |
 
-Any other 10-digit number starting with 6–9 signs up as a new user.
+Anyone can create an account with **Sign up**, using a 10-digit mobile number and a password.
 
 ## What's included
 
@@ -49,7 +49,7 @@ Any other 10-digit number starting with 6–9 signs up as a new user.
 - **Dashboards**:
   - Owner: listings, enquiries, analytics charts, boost, and edit.
   - Seeker: shortlist, a compare table, enquiries, alerts, and preferences.
-- **Auth**: OTP modal (phone → OTP → profile). The session is a JWT in an httpOnly cookie. Protected actions resume after login.
+- **Auth**: mobile number + password, with **Log in** and **Sign up** tabs. Passwords are stored as scrypt hashes, and login attempts are rate limited. The session is a JWT in an httpOnly cookie. Protected actions resume after login. Admins can reset a user's password from **Admin → Users**.
 - **Locality guide**, **PG / hostel**, **Flatmates**, **Pricing** (owner and seeker plans, Razorpay checkout), **Blog**, and static pages.
 - **Admin** (`/admin`): stats and charts, listing moderation queue, users, localities, subscriptions, reports, notifications, and SEO.
 - **SEO**:
@@ -67,7 +67,6 @@ Vercel runs the app as many short-lived server instances, so the site needs shar
 3. **Settings → Environment Variables**, add:
    - `JWT_SECRET`: a long random string, e.g. the output of `openssl rand -base64 32`.
    - `ADMIN_PHONES`: your mobile number, e.g. `9812345678`. You get `/admin` when you log in with it.
-   - One SMS provider key, e.g. `TWOFACTOR_API_KEY` or `FAST2SMS_API_KEY` (see below). For a demo without SMS, set `FLATFINDER_DEMO=1` instead and the OTP is shown on screen.
 4. **Deployments → ⋯ → Redeploy** so the new variables take effect.
 5. Open `https://<your-domain>/api/health`. Every check should be filled in and `"ready": true`.
 
@@ -75,7 +74,7 @@ Preview URLs (`…-<hash>-<team>.vercel.app`) are protected by Vercel Authentica
 
 ### How shared storage works
 
-The sample data is generated identically in every instance. Every change users make is written as a snapshot of the changed entry to a Redis list (`ff:log`). Before reading, each instance replays the entries it hasn't seen; after writing, it pushes its own. API routes do this through `withDb()` in `lib/api.ts`, and pages call `syncDb()`. View counts use a separate Redis hash. OTPs are held in a signed, httpOnly cookie, with the attempt counter in Redis.
+The sample data is generated identically in every instance. Every change users make is written as a snapshot of the changed entry to a Redis list (`ff:log`). Before reading, each instance replays the entries it hasn't seen; after writing, it pushes its own. API routes do this through `withDb()` in `lib/api.ts`, and pages call `syncDb()`. View counts use a separate Redis hash. Rate-limit counters (login attempts) are also kept in Redis.
 
 ## Architecture
 
@@ -103,30 +102,19 @@ All pages and API routes go through the repository functions in `lib/db.ts`.
 
 | Service          | Env var(s)                              | Behaviour when unset                         |
 | ---------------- | --------------------------------------- | -------------------------------------------- |
-| SMS OTP          | one of: `FAST2SMS_API_KEY`, `TWOFACTOR_API_KEY`, `MSG91_*`, `TWILIO_*` (see below) | OTP shown on screen (dev / `FLATFINDER_DEMO=1` only) |
 | Payments         | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`| Demo checkout that upgrades instantly        |
 | WhatsApp (Gupshup)| `GUPSHUP_API_KEY`                      | Messages logged                              |
 | Shared data, rate limits | `KV_REST_API_URL`, `KV_REST_API_TOKEN` (Upstash Redis) | Per-process memory (local dev only) |
 | File storage     | `BLOB_READ_WRITE_TOKEN` (Vercel Blob)   | In-memory, served from `/api/upload/file/:id`|
 | Maps             | —                                       | Leaflet + OpenStreetMap tiles (no key needed)|
 
-## Sending OTPs by SMS
+## Accounts and passwords
 
-Unless an SMS provider is configured, the OTP is only shown on screen. To send it to the user's phone:
-
-1. Sign up with one provider and copy its API key:
-   - **Fast2SMS** (fast2sms.com): Dev API → API key. The OTP route may require completing their website verification first.
-   - **2Factor** (2factor.in): API key from the dashboard.
-   - **MSG91** (msg91.com): auth key plus a DLT-approved OTP template containing `##OTP##`.
-   - **Twilio** (twilio.com): account SID, auth token and a sender number.
-2. Create `.env.local` in the project root, for example:
-   ```
-   FAST2SMS_API_KEY=your_key_here
-   ```
-3. Restart the server with `npm run dev` or `npm run build && npm start`.
-
-Once a key is set, the OTP is no longer shown on screen. The server log reports each send (`[otp] sent via ...`) or the provider's error.
-In production with no provider configured, login is refused instead of showing the OTP on screen.
+- Users sign up with name, mobile number and password, and log in with number and password. Phone numbers are not verified by SMS.
+- Each number can be registered once. Sample-data accounts have no password; the first person to sign up with such a number claims it.
+- The numbers in `ADMIN_PHONES` get the admin role. **Sign up with your admin number right after deploying**, before anyone else can.
+- Forgotten password: the user contacts you, and you click **Reset password** in **Admin → Users**. That shows a temporary password to pass on to them.
+- Logged-in users can change their password with `PUT /api/auth/password`.
 
 ## Scripts
 
