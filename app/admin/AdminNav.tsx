@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, Building2, ClipboardCheck, CreditCard, Flag, Globe, Users } from "lucide-react";
+import { BarChart3, Bell, Building2, CalendarCheck, ClipboardCheck, CreditCard, Flag, Globe, Users } from "lucide-react";
 import { Logo } from "@/components/shared/Logo";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { href: "/admin", label: "Dashboard", Icon: BarChart3 },
   { href: "/admin/listings", label: "Listings Moderation", Icon: ClipboardCheck },
+  { href: "/admin/enquiries", label: "Enquiries & Visits", Icon: CalendarCheck },
   { href: "/admin/users", label: "User Management", Icon: Users },
   { href: "/admin/localities", label: "Localities", Icon: Building2 },
   { href: "/admin/subscriptions", label: "Subscriptions & Revenue", Icon: CreditCard },
